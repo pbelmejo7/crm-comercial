@@ -7,6 +7,9 @@ import type { Ctx, InstanceRow } from './types';
  * Confere o estado real de cada chip na Evolution (caso um webhook de conexão tenha se perdido),
  * a fila de eventos e a própria Evolution. Problema vira alerta; voltou ao normal, o alerta fecha.
  */
+/** A Evolution leva cerca de 1 min para subir depois de um reinício: só alerta na segunda falha seguida. */
+let evolutionFailures = 0;
+
 export async function healthTick(ctx: Ctx) {
   const db = ctx.db;
   const instances = await db<InstanceRow[]>`select * from instances`;
@@ -14,16 +17,20 @@ export async function healthTick(ctx: Ctx) {
   let remote: Awaited<ReturnType<Ctx['evo']['fetchInstances']>> = [];
   try {
     remote = await ctx.evo.fetchInstances();
+    evolutionFailures = 0;
     await resolveAlerts(db, 'evolution:down');
   } catch (e) {
     evolutionUp = false;
-    await raiseAlert(db, {
-      kind: 'evolution',
-      severity: 'critical',
-      title: 'Evolution API não responde',
-      body: `Sem a Evolution o CRM não recebe nem envia mensagens. Erro: ${errMsg(e)}`,
-      dedupeKey: 'evolution:down',
-    });
+    evolutionFailures++;
+    if (evolutionFailures >= 2) {
+      await raiseAlert(db, {
+        kind: 'evolution',
+        severity: 'critical',
+        title: 'Evolution API não responde',
+        body: `Sem a Evolution o CRM não recebe nem envia mensagens. Erro: ${errMsg(e)}`,
+        dedupeKey: 'evolution:down',
+      });
+    }
   }
 
   if (evolutionUp) {
