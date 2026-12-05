@@ -1,0 +1,289 @@
+{
+  "_fonte": "Doc de copies do comercial (mesmo texto para os dois experts; só o [LINK] muda).",
+  "experts": [
+    {
+      "id": "caua",
+      "name": "Cauã",
+      "salesUrl": "https://shopcenter.cloud/r/dy4ki0h"
+    },
+    {
+      "id": "lucena",
+      "name": "Lucena",
+      "salesUrl": "https://shopcenter.cloud"
+    }
+  ],
+  "teamNumbers": [
+    {
+      "phone": "5598985234391",
+      "label": "equipe"
+    },
+    {
+      "phone": "5519987294070",
+      "label": "equipe"
+    }
+  ],
+  "variables": {
+    "caua": {
+      "ALUNO": "Amanda"
+    },
+    "lucena": {
+      "ALUNO": "Felipe"
+    }
+  },
+  "flows": [
+    {
+      "code": "00",
+      "name": "Áudio + link",
+      "usage": "Entrada (3min30 após a 1ª mensagem)",
+      "recurring": false,
+      "needsReview": true,
+      "steps": [
+        {
+          "kind": "audio",
+          "audio": "audio1",
+          "delaySeconds": 0
+        },
+        {
+          "kind": "text",
+          "body": "[LINK]",
+          "delaySeconds": 3
+        }
+      ]
+    },
+    {
+      "code": "01",
+      "name": "Convite pra live",
+      "usage": "D0 · R1-B · N1",
+      "recurring": true,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], hoje às [HORÁRIO] eu vou vender na Shopee ao vivo.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Sem estoque. Sem comprar produto antes. Você vai ver [TEMA DA LIVE] acontecendo na tela.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Link: [LINK DA LIVE]. Vai estar lá?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "02",
+      "name": "Prova social · iniciante",
+      "usage": "D1 (nunca vendeu)",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], o [ALUNO] nunca tinha vendido nada na internet.\nO que travou ele no início e você agora é não dar o primeiro passo.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "O [ALUNO] tava no mesmo cenário que você. Assistiu a primeira live, não entrou estava inseguro, até que deu o primeiro passo.\nPassou pros fornecedores do Shop Center e fez [RESULTADO REAL] em [PRAZO] sem comprar uma peça antes.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Mesma loja. Zero estoque. O que falta pra você começar a ter esses resultados?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "03",
+      "name": "Prova social · já vende",
+      "usage": "D1 (já vende)",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], quero te mostrar um dos meus alunos.\nO que trava você é não dar o primeiro passo.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "O [ALUNO] tinha o mesmo problema. Assistiu a primeira live, não entrou estava inseguro, até que deu o primeiro passo.\nPassou pros fornecedores do Shop Center e fez [RESULTADO REAL] em [PRAZO] sem comprar uma peça antes.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Mesma loja. Zero estoque. O que falta pra você começar a ter esses resultados?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "04",
+      "name": "Preço pelo tempo de uso",
+      "usage": "D2",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], vamos fazer a conta.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "O Vitalício custa 295. Dividido por um ano dá 0,80 centavos por dia.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Do segundo ano em diante você não paga mais nada. Fornecedores, aulas, lives e suporte pra sempre.\nImpossível isso não se pagar na primeira semana.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "As primeiras vendas já pagam o acesso. Link: [LINK]",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "05",
+      "name": "Confiança e garantia",
+      "usage": "D3",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], seu medo é pagar e não vender. Justo.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Então o risco fica comigo, você faz suas primeiras vendas nas próximas semanas. Se você não vender, eu mesmo te ajudo a solicitar reembolso.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "E você não fica sozinho, eu mesmo vou pegar na sua mão e te ajudar desde o anúncio até a venda.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Tirando o risco da não venda, tem algo que falta pra gente inicar?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "06",
+      "name": "Bônus com prazo",
+      "usage": "D5",
+      "recurring": true,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], até [DATA E HORA] quem entrar no Shop Center leva [BÔNUS DA SEMANA].",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Depois disso o bônus sai e não volta.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Garante o seu agora: [LINK]",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "07",
+      "name": "Encerramento",
+      "usage": "D7 · fim da reativação",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], essa é minha última mensagem.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Os fornecedores continuam lá. Os alunos continuam vendendo. Só falta você decidir.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Posso encerrar seu atendimento?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "08",
+      "name": "Reconexão",
+      "usage": "R1-A",
+      "recurring": false,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], a gente conversou um tempo atrás sobre vender na Shopee.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Você ainda quer começar ou desistiu da ideia?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "09",
+      "name": "Resultado da semana",
+      "usage": "R1-C · R2",
+      "recurring": true,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], essa semana o [ALUNO] [RESULTADO REAL DA SEMANA].",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Hoje às [HORÁRIO] eu mostro na live exatamente o que ele fez.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Entra aqui: [LINK DA LIVE]. Te vejo lá?",
+          "delaySeconds": 4
+        }
+      ]
+    },
+    {
+      "code": "10",
+      "name": "Condição exclusiva",
+      "usage": "R3",
+      "recurring": true,
+      "steps": [
+        {
+          "kind": "text",
+          "body": "[NOME], você veio na live. Isso te coloca na frente de quem só ficou olhando.",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Só pra quem estava lá: [CONDIÇÃO] até [DATA E HORA].",
+          "delaySeconds": 4
+        },
+        {
+          "kind": "text",
+          "body": "Não vou divulgar em outro lugar. Link: [LINK]",
+          "delaySeconds": 4
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "name": "crm-comercial",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "node --env-file=.env --import tsx --watch src/server.ts",
+    "dev:worker": "node --env-file=.env --import tsx src/worker.ts",
+    "dev:web": "npm run dev -w web",
+    "server": "node --import tsx src/server.ts",
+    "worker": "node --import tsx src/worker.ts",
+    "migrate": "node --import tsx src/migrate.ts",
+    "cli": "node --import tsx src/cli.ts",
+    "build": "npm run build -w web",
+    "typecheck": "tsc --noEmit && npm run typecheck -w web",
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "check": "npm run typecheck && npm test && npm run test:db"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "luxon": "^3.7.2",
+    "postgres": "^3.4.10",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^24.19.4",
+    "embedded-postgres": "^17.10.0-beta.17",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@embedded-postgres/windows-x64@17.10.0-beta.17": true,
+    "@embedded-postgres/linux-x64@17.10.0-beta.17": true
+  }
+}

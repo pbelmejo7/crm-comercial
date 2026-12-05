@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+web/dist
+coverage
+deploy
+docs
+design-system
+test
+vitest.config.mts
+.env
+.env.*
+*.log
+acessos-*.txt
