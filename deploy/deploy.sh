@@ -14,7 +14,7 @@ TAG=$(git rev-parse --short=12 HEAD)
 SSH="ssh -i $KEY -o BatchMode=yes"
 
 echo "enviando $TAG"
-git archive --format=tar HEAD | $SSH "$HOST" 'rm -rf /opt/crm/src && mkdir -p /opt/crm/src && tar -x -C /opt/crm/src'
+git archive --format=tar HEAD | $SSH "$HOST" 'rm -rf /opt/crm/src && mkdir -p /opt/crm/src && tar -x -m -C /opt/crm/src'
 
 echo "montando a imagem na VPS"
 $SSH "$HOST" "set -e

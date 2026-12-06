@@ -6,6 +6,20 @@ import { api, type Instance } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateTime, relative } from '../lib/format';
 
+/** Códigos de desconexão do WhatsApp (Baileys) que a Evolution repassa. */
+const REASON: Record<string, string> = {
+  '401': 'desconectado pelo celular',
+  '403': 'número bloqueado pelo WhatsApp',
+  '408': 'conexão expirou',
+  '411': 'versão do WhatsApp incompatível',
+  '428': 'conexão caiu',
+  '440': 'aberto em outro computador',
+  '500': 'sessão corrompida: leia o QR de novo',
+  '503': 'WhatsApp fora do ar',
+  '515': 'reiniciando a conexão',
+};
+const reasonText = (r: string | null) => (!r ? '' : /^\d+$/.test(r) ? (REASON[r] ?? '') : r);
+
 function NewChipModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { meta } = useApp();
   const qc = useQueryClient();
@@ -94,7 +108,7 @@ function ChipCard({ chip }: { chip: Instance }) {
           </p>
           <p className="text-xs text-subtle-fg">
             Estado desde {dateTime(chip.statusChangedAt)}
-            {chip.statusReason ? ` (${chip.statusReason})` : ''} · último envio {relative(chip.lastSendAt) || 'nunca'}
+            {reasonText(chip.statusReason) ? ` (${reasonText(chip.statusReason)})` : ''} · último envio {relative(chip.lastSendAt) || 'nunca'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

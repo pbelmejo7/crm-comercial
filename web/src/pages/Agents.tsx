@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bot } from 'lucide-react';
 import { Badge, Card, ErrorBox, PageHeader, Spinner, Stat } from '../components/ui';
-import { api } from '../lib/api';
+import { api, serverNow } from '../lib/api';
 import { num, relative } from '../lib/format';
 
 interface Job {
@@ -29,7 +29,7 @@ const AGENT_TEXT: Record<string, string> = {
 
 function health(j: Job): { tone: 'green' | 'amber' | 'red' | 'neutral'; label: string } {
   if (!j.lastRunAt) return { tone: 'neutral', label: 'ainda não rodou' };
-  const late = Date.now() - new Date(j.lastRunAt).getTime() > Math.max(90_000, j.everySeconds * 3_000);
+  const late = serverNow() - new Date(j.lastRunAt).getTime() > Math.max(90_000, j.everySeconds * 3_000);
   if (late) return { tone: 'red', label: 'parado' };
   if (j.lastError) return { tone: 'amber', label: 'com erro' };
   return { tone: 'green', label: 'ok' };

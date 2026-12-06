@@ -1,8 +1,14 @@
 import { Clock, Flame } from 'lucide-react';
-import type { LeadCard as Lead } from '../lib/api';
+import { serverNow, type LeadCard as Lead } from '../lib/api';
 import { useApp } from '../lib/app';
 import { PROFILE_LABEL, relative, shortWhen } from '../lib/format';
 import { Badge, clsx } from './ui';
+
+function hotLeft(until: string): string {
+  const min = Math.round((new Date(until).getTime() - serverNow()) / 60_000);
+  if (min <= 0) return 'janela quente acabou';
+  return `quente · faltam ${min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`}`;
+}
 
 const TRACK = new Set(['d0', 'd1', 'd2', 'd3', 'd5', 'd7', 'r1', 'r2', 'r3', 'r_fim', 'nutricao']);
 
@@ -34,7 +40,7 @@ export function LeadCardView({ lead, onOpen, showExpert }: { lead: Lead; onOpen:
         {lead.unread > 0 && <Badge tone="blue">{lead.unread} nova{lead.unread > 1 ? 's' : ''}</Badge>}
         {hot && (
           <Badge tone="amber">
-            <Flame className="size-3" aria-hidden /> 2h {new Date(lead.hotUntil!).getTime() > Date.now() ? `acaba ${relative(lead.hotUntil)}` : 'acabou'}
+            <Flame className="size-3" aria-hidden /> {hotLeft(lead.hotUntil!)}
           </Badge>
         )}
         {TRACK.has(lead.stage) && lead.nextTouchAt && (

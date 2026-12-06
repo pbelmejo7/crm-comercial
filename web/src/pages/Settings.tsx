@@ -376,7 +376,7 @@ function TeamNumbers({ canEdit }: { canEdit: boolean }) {
           }}
         >
           <Field label="Telefone com DDD" className="min-w-44 flex-1">
-            {(id) => <Input id={id} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(98) 98523-4391" />}
+            {(id) => <Input id={id} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 98888-7777" />}
           </Field>
           <Field label="De quem" className="min-w-44 flex-1">
             {(id) => <Input id={id} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Cibelly" />}

@@ -1,3 +1,5 @@
+import { serverNow } from './api';
+
 const TZ = 'America/Sao_Paulo';
 
 const timeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
@@ -20,20 +22,18 @@ export function dateTime(iso: string | null | undefined): string {
 export function shortWhen(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
-  const today = dateKey(new Date());
+  const now = serverNow();
   const key = dateKey(d);
-  if (key === today) return timeFmt.format(d);
-  const y = new Date();
-  y.setDate(y.getDate() - 1);
-  if (key === dateKey(y)) return 'ontem';
-  if (Date.now() - d.getTime() < 6 * 86_400_000) return weekdayFmt.format(d).replace('.', '');
+  if (key === dateKey(new Date(now))) return timeFmt.format(d);
+  if (key === dateKey(new Date(now - 86_400_000))) return 'ontem';
+  if (now - d.getTime() < 6 * 86_400_000) return weekdayFmt.format(d).replace('.', '');
   return dayFmt.format(d);
 }
 
 /** "há 5 min", "em 2 h". */
 export function relative(iso: string | null | undefined): string {
   if (!iso) return '';
-  const diff = new Date(iso).getTime() - Date.now();
+  const diff = new Date(iso).getTime() - serverNow();
   const abs = Math.abs(diff);
   const m = Math.round(abs / 60_000);
   const label = m < 1 ? 'agora' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
@@ -44,10 +44,9 @@ export function relative(iso: string | null | undefined): string {
 export function dayLabel(iso: string): string {
   const d = new Date(iso);
   const key = dateKey(d);
-  if (key === dateKey(new Date())) return 'Hoje';
-  const y = new Date();
-  y.setDate(y.getDate() - 1);
-  if (key === dateKey(y)) return 'Ontem';
+  const now = serverNow();
+  if (key === dateKey(new Date(now))) return 'Hoje';
+  if (key === dateKey(new Date(now - 86_400_000))) return 'Ontem';
   return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: '2-digit', month: 'long' }).format(d);
 }
 

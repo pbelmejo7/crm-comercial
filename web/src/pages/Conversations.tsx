@@ -39,7 +39,7 @@ export function ConversationsPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-fg" aria-hidden />
             <Input aria-label="Buscar conversa" placeholder="Buscar por nome ou número" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
           </div>
-          <div className="scroll-thin -mx-1 flex gap-1 overflow-x-auto px-1">
+          <div className="flex flex-wrap gap-1">
             {FILTERS.map((f) => (
               <button
                 key={f.value}

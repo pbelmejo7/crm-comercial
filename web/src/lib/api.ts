@@ -8,6 +8,17 @@ export class ApiError extends Error {
   }
 }
 
+let clockOffset = 0;
+
+/** Hora do servidor. O relógio do computador de quem usa pode estar adiantado ou atrasado. */
+export const serverNow = () => Date.now() + clockOffset;
+
+function syncClock(res: Response) {
+  const t = Date.parse(res.headers.get('date') ?? '');
+  // O cabeçalho Date vem truncado no segundo: +500 ms centraliza o erro.
+  if (!Number.isNaN(t)) clockOffset = t + 500 - Date.now();
+}
+
 type Listener = (e: ApiError) => void;
 const authListeners = new Set<Listener>();
 
@@ -32,6 +43,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, 'sem conexão com o servidor');
   }
+  syncClock(res);
   const text = await res.text();
   let data: unknown = null;
   try {

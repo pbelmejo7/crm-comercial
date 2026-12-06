@@ -174,7 +174,8 @@ function Chat({ leadId, blocked }: { leadId: string; blocked: boolean }) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKey}
-              placeholder="Escreva uma mensagem (Enter envia, Shift+Enter quebra linha)"
+              placeholder="Mensagem"
+              title="Enter envia; Shift+Enter quebra a linha"
               className="max-h-40 min-h-10 resize-none"
             />
             <Button type="submit" variant="accent" loading={send.isPending} disabled={!text.trim()} icon={<Send className="size-4" />} aria-label="Enviar">

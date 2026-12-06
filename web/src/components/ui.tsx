@@ -156,7 +156,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 
 export function Segmented<T extends string>({ value, onChange, options, size = 'md', label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; size?: 'sm' | 'md'; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-muted p-0.5">
+    <div role="radiogroup" aria-label={label} className="scroll-thin inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-muted p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -165,7 +165,7 @@ export function Segmented<T extends string>({ value, onChange, options, size = '
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'rounded-md font-semibold whitespace-nowrap transition-colors',
+            'shrink-0 rounded-md font-semibold whitespace-nowrap transition-colors',
             size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm',
             value === o.value ? 'bg-card text-fg shadow-card' : 'text-muted-fg hover:text-fg',
           )}
