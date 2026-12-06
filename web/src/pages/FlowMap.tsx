@@ -269,7 +269,7 @@ export function FlowMap({ expertId, onOpen }: { expertId: string; onOpen?: (f: F
           <Note>
             Respondeu: sai da cadência e vai para Conversa ativa. Parada {t.conversaStallHours}h, volta para o toque em que estava.
           </Note>
-          <Note>Objeção marcada: o lead vai para o D2 (Preço) no mesmo dia.</Note>
+          <Note>Botão Objeção → D2 na conversa: o lead vai para o D2 (Preço) no mesmo dia. A IA só anota a objeção.</Note>
           <Note>Cibelly pegou o lead: a cadência para. Quando ela solta, volta para o toque em que estava.</Note>
         </ul>
       </Lane>
