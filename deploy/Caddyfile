@@ -1,0 +1,18 @@
+{$CRM_DOMAIN} {
+	encode zstd gzip
+
+	# A Evolution fala com o CRM pela rede interna do Docker; de fora, essa rota não existe.
+	@evolution path /webhooks/evolution/*
+	respond @evolution 404
+
+	request_body {
+		max_size 20MB
+	}
+
+	reverse_proxy server:3000
+
+	log {
+		output stdout
+		format console
+	}
+}
