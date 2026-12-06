@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { BOARDS, STAGES, STAGE_KEYS } from '../../domain/stages';
-import { buildReport, saveReport } from '../../services/reports';
+import { errMsg } from '../../log';
+import { buildReport, saveReport, sendReportWhatsapp } from '../../services/reports';
 import { loadSettings } from '../../services/settings';
 import type { Ctx } from '../../services/types';
 import { addDays, atLocal, localDate } from '../../time';
 import { JOBS } from '../../services/jobs';
 import { requireRole, type AppEnv } from '../auth';
-import { expertParam, readBody } from '../util';
+import { HttpError, expertParam, readBody } from '../util';
 
 export function reportRoutes(ctx: Ctx) {
   const r = new Hono<AppEnv>();
@@ -71,6 +72,14 @@ export function reportRoutes(ctx: Ctx) {
     const from = atLocal(addDays(localDate(now), -(days - 1)), '00:00');
     const rep = await saveReport(ctx, 'manual', from, now);
     return c.json(rep);
+  });
+
+  r.post('/reports/:id/send', requireRole('admin', 'dono'), async (c) => {
+    try {
+      return c.json({ sent: await sendReportWhatsapp(ctx, c.req.param('id')) });
+    } catch (e) {
+      throw new HttpError(409, errMsg(e));
+    }
   });
 
   r.get('/stats', async (c) => {

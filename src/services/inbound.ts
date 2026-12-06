@@ -195,10 +195,11 @@ async function applyMessage(db: Q, ctx: Ctx, ev: StoredMessage): Promise<string 
 
   const direction = ev.fromMe ? 'out' : 'in';
   const origin = ev.fromMe ? (ev.viaApi ? 'crm' : 'celular') : 'lead';
+  const readable = ev.type === 'audio' || (!ev.fromMe && (ev.type === 'image' || (ev.type === 'document' && ev.mime === 'application/pdf')));
   await db`
     insert into messages (lead_id, instance_id, wa_id, direction, origin, type, body, media_id, media_mime, transcript_status, status, wa_timestamp)
     values (${lead.id}, ${inst.id}, ${ev.waId}, ${direction}, ${origin}, ${ev.type}, ${ev.text}, ${ev.mediaId}, ${ev.mime},
-            ${ev.type === 'audio' && ev.mediaId ? 'pending' : null}, ${ev.fromMe ? 'sent' : 'received'}, ${ts})
+            ${readable && ev.mediaId ? 'pending' : null}, ${ev.fromMe ? 'sent' : 'received'}, ${ts})
     on conflict (instance_id, wa_id) where wa_id is not null do nothing`;
 
   const pv = preview(ev.type, ev.text);

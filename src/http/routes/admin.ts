@@ -6,7 +6,7 @@ import { brVariants, formatPhone, normalizePhoneInput, phoneFromJid } from '../.
 import { CLOSED_STAGES } from '../../domain/stages';
 import { EvolutionError } from '../../evolution/client';
 import { errMsg, log } from '../../log';
-import { aiKey } from '../../services/ai';
+import { aiKey, baseRules, defaultKnowledge } from '../../services/ai';
 import { resolveAlerts } from '../../services/history';
 import { getExpert, toAluno } from '../../services/leads';
 import { createBatch, reactivationCandidates, SEGMENTS } from '../../services/scheduler';
@@ -132,7 +132,7 @@ export function adminRoutes(ctx: Ctx) {
         label: z.string().trim().min(2).max(60).optional(),
         sendingEnabled: z.boolean().optional(),
         dailyCap: z.number().int().min(0).max(2000).optional(),
-        minGapSeconds: z.number().int().min(0).max(3600).optional(),
+        minGapSeconds: z.number().min(0).max(3600).optional(),
       }),
     );
     const fields: Record<string, unknown> = {};
@@ -206,7 +206,16 @@ export function adminRoutes(ctx: Ctx) {
   r.get('/experts', async (c) => {
     const rows = await db<ExpertRow[]>`select * from experts order by id`;
     return c.json({
-      experts: rows.map((e) => ({ id: e.id, name: e.name, salesUrl: e.sales_url, supportAlert: e.support_alert, aiMode: e.ai_mode, aiPrompt: e.ai_prompt })),
+      experts: rows.map((e) => ({
+        id: e.id,
+        name: e.name,
+        salesUrl: e.sales_url,
+        supportAlert: e.support_alert,
+        aiMode: e.ai_mode,
+        aiPrompt: e.ai_prompt,
+        aiPromptDefault: defaultKnowledge(e.name),
+        aiRules: baseRules(e.name, e.sales_url),
+      })),
     });
   });
 

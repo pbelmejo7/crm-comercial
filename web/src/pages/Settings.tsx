@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Trash, Upload } from 'lucide-react';
+import { Plus, RotateCcw, Search, Trash, Upload, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Badge, Button, Card, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Segmented, Select, Spinner, Textarea, Toggle, useConfirm, useToast } from '../components/ui';
-import { api, type SendMode, type Settings } from '../lib/api';
+import { api, type Instance, type SendMode, type Settings } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateTime, num } from '../lib/format';
 
@@ -21,6 +21,8 @@ interface ExpertCfg {
   supportAlert: boolean;
   aiMode: 'off' | 'suggest' | 'auto';
   aiPrompt: string | null;
+  aiPromptDefault: string;
+  aiRules: string;
 }
 
 interface Customer {
@@ -50,6 +52,10 @@ const onlyDigitsPhone = (v: string) => {
   const d = v.replace(/\D/g, '');
   return d.length === 10 || d.length === 11 ? `55${d}` : d;
 };
+
+const PHONE_RE = /^\d{12,15}$/;
+const badPhone = (v: string) => v !== '' && !PHONE_RE.test(v);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function Section({ title, description, children, actions }: { title: string; description?: ReactNode; children: ReactNode; actions?: ReactNode }) {
   return (
@@ -81,6 +87,78 @@ function NumField({ label, hint, value, onChange, disabled, step = 1 }: { label:
         />
       )}
     </Field>
+  );
+}
+
+function PhoneField({ label, hint, value, onChange, disabled }: { label: string; hint: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const [typing, setTyping] = useState(false);
+  return (
+    <Field label={label} hint={value && !badPhone(value) ? `Vai para +${value}` : hint} error={!typing && badPhone(value) ? 'Número incompleto: DDD + número' : null}>
+      {(id) => (
+        <Input
+          id={id}
+          inputMode="tel"
+          value={value}
+          disabled={disabled}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
+          onChange={(e) => onChange(onlyDigitsPhone(e.target.value))}
+          placeholder="11999998888"
+        />
+      )}
+    </Field>
+  );
+}
+
+function PhoneList({ value, onChange, disabled, max }: { value: string[]; onChange: (v: string[]) => void; disabled?: boolean; max: number }) {
+  const [input, setInput] = useState('');
+  const phone = onlyDigitsPhone(input);
+  const ok = PHONE_RE.test(phone) && !value.includes(phone);
+  const add = () => {
+    if (!ok) return;
+    onChange([...value, phone]);
+    setInput('');
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {value.length > 0 ? (
+        <ul className="flex flex-wrap gap-2">
+          {value.map((p) => (
+            <li key={p} className="flex items-center gap-1 rounded-md border border-line bg-muted py-0.5 pr-0.5 pl-2 font-mono text-xs">
+              +{p}
+              {!disabled && (
+                <IconButton label={`Tirar +${p}`} className="size-7" onClick={() => onChange(value.filter((x) => x !== p))}>
+                  <X className="size-3.5" aria-hidden />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-subtle-fg">Nenhum número: o relatório fica no CRM (e no Telegram, se configurado).</p>
+      )}
+      {!disabled && value.length < max && (
+        <div className="flex flex-wrap gap-2">
+          <Input
+            aria-label="Número que recebe o relatório"
+            inputMode="tel"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                add();
+              }
+            }}
+            placeholder="11999998888"
+            className="max-w-xs"
+          />
+          <Button size="sm" icon={<Plus className="size-3.5" aria-hidden />} disabled={!ok} onClick={add}>
+            Adicionar
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -244,13 +322,15 @@ function ExpertCard({ expert, canEdit }: { expert: ExpertCfg; canEdit: boolean }
   const [salesUrl, setSalesUrl] = useState(expert.salesUrl);
   const [supportAlert, setSupportAlert] = useState(expert.supportAlert);
   const [aiMode, setAiMode] = useState(expert.aiMode);
-  const [aiPrompt, setAiPrompt] = useState(expert.aiPrompt ?? '');
+  const [aiPrompt, setAiPrompt] = useState(expert.aiPrompt?.trim() ? expert.aiPrompt : expert.aiPromptDefault);
+  const isDefault = aiPrompt.trim() === expert.aiPromptDefault.trim();
+  const promptToSave = isDefault ? '' : aiPrompt;
   const patch: Record<string, unknown> = {};
   if (name.trim() !== expert.name) patch.name = name.trim();
   if (salesUrl.trim() !== expert.salesUrl) patch.salesUrl = salesUrl.trim();
   if (supportAlert !== expert.supportAlert) patch.supportAlert = supportAlert;
   if (aiMode !== expert.aiMode) patch.aiMode = aiMode;
-  if (aiPrompt !== (expert.aiPrompt ?? '')) patch.aiPrompt = aiPrompt;
+  if (promptToSave.trim() !== (expert.aiPrompt ?? '').trim()) patch.aiPrompt = promptToSave;
   const dirty = Object.keys(patch).length > 0;
   const m = useMutation({
     mutationFn: () => api.patch(`/experts/${expert.id}`, patch),
@@ -304,13 +384,35 @@ function ExpertCard({ expert, canEdit }: { expert: ExpertCfg; canEdit: boolean }
             {aiMode === 'off'
               ? 'Não lê as conversas nem sugere respostas.'
               : aiMode === 'suggest'
-                ? 'Lê cada conversa, classifica (saída, compra, aluno, objeção) e deixa uma resposta pronta para a equipe enviar.'
-                : 'Além de sugerir, responde sozinha fora da janela quente da Cibelly.'}
+                ? 'Lê cada conversa (texto, áudio, imagem e PDF), classifica e deixa uma resposta pronta para a equipe enviar. Lead quente vai para a Cibelly.'
+                : 'Além de sugerir, responde sozinha a partir do D0. Não responde no 00 nem na janela quente, quando a equipe escreveu há pouco, com a IA pausada no lead ou com o lead esperando a Cibelly.'}
           </p>
         </div>
-        <Field label="Instruções da IA" hint="Tom de voz, o que pode prometer, objeções comuns. Vazio usa as instruções padrão.">
-          {(id) => <Textarea id={id} rows={6} value={aiPrompt} disabled={!canEdit} onChange={(e) => setAiPrompt(e.target.value)} className="text-sm" />}
-        </Field>
+        <div>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-muted-fg">
+              O que a IA sabe do produto {isDefault ? <Badge>texto padrão</Badge> : <Badge tone="violet">personalizado</Badge>}
+            </p>
+            {canEdit && !isDefault && (
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" aria-hidden />} onClick={() => setAiPrompt(expert.aiPromptDefault)}>
+                Voltar ao texto padrão
+              </Button>
+            )}
+          </div>
+          <Textarea
+            aria-label={`O que a IA sabe do produto de ${expert.name}`}
+            rows={14}
+            value={aiPrompt}
+            disabled={!canEdit}
+            onChange={(e) => setAiPrompt(e.target.value)}
+            className="font-mono text-xs leading-relaxed"
+          />
+          <p className="mt-1 text-xs text-subtle-fg">Produto, preço, garantia, lives e como responder cada objeção. Edite à vontade; o link de venda entra sozinho.</p>
+        </div>
+        <details className="rounded-lg border border-line bg-muted px-3 py-2">
+          <summary className="cursor-pointer text-xs font-semibold text-muted-fg">Regras fixas da IA (valem sempre, não dá para mudar aqui)</summary>
+          <pre className="mt-2 font-sans text-xs whitespace-pre-wrap text-fg">{expert.aiRules}</pre>
+        </details>
       </div>
     </Section>
   );
@@ -546,8 +648,11 @@ export function SettingsPage() {
   }, [q.data]);
 
   const saved = q.data?.settings;
-  const changed = draft && saved ? (Object.keys(draft) as (keyof Settings)[]).filter((k) => k !== 'sendMode' && draft[k] !== saved[k]) : [];
-  const invalid = draft ? changed.some((k) => typeof draft[k] === 'number' && !Number.isFinite(draft[k])) : false;
+  const chips = useQuery({ queryKey: ['instances'], queryFn: () => api.get<{ instances: Instance[] }>('/instances') });
+  const changed = draft && saved ? (Object.keys(draft) as (keyof Settings)[]).filter((k) => k !== 'sendMode' && !same(draft[k], saved[k])) : [];
+  const invalid = draft
+    ? changed.some((k) => typeof draft[k] === 'number' && !Number.isFinite(draft[k])) || badPhone(draft.supportAlertPhone) || badPhone(draft.cibellyAlertPhone)
+    : false;
   const save = useMutation({
     mutationFn: () => api.patch<{ settings: Settings }>('/settings', Object.fromEntries(changed.map((k) => [k, draft![k]]))),
     onSuccess: (r) => {
@@ -632,7 +737,7 @@ export function SettingsPage() {
               <Field label="Texto da despedida">{(id) => <Textarea id={id} rows={3} value={draft.farewellText} onChange={(e) => set('farewellText')(e.target.value)} disabled={ro || !draft.farewellEnabled} />}</Field>
             </div>
           </Section>
-          <Section title="Relatórios do analista">
+          <Section title="Relatórios do analista" description="O semanal sempre vai para os números abaixo. O diário vai até a data marcada (as 2 primeiras semanas) e depois fica só no CRM.">
             <div className="grid gap-3 sm:grid-cols-3">
               <TimeField label="Relatório do dia às" value={draft.dailyReportTime} onChange={set('dailyReportTime')} disabled={ro} />
               <Field label="Relatório da semana no dia">
@@ -648,13 +753,36 @@ export function SettingsPage() {
               </Field>
               <TimeField label="às" value={draft.weeklyReportTime} onChange={set('weeklyReportTime')} disabled={ro} />
             </div>
+            <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
+              <div>
+                <p className="mb-1 text-xs font-semibold text-muted-fg">WhatsApp que recebe o relatório (até 5)</p>
+                <PhoneList value={draft.reportPhones} onChange={set('reportPhones')} disabled={ro} max={5} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Sai pelo chip" hint="Se ele estiver desconectado, usa outro conectado">
+                  {(id) => (
+                    <Select id={id} value={draft.reportInstanceId} disabled={ro} onChange={(e) => set('reportInstanceId')(e.target.value)}>
+                      <option value="">Automático</option>
+                      {chips.data?.instances.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label="Diário no WhatsApp até" hint={draft.dailyReportWhatsappUntil ? 'Depois disso o diário fica só no CRM' : 'Vazio: o diário não vai por WhatsApp'}>
+                  {(id) => <Input id={id} type="date" value={draft.dailyReportWhatsappUntil} disabled={ro} onChange={(e) => set('dailyReportWhatsappUntil')(e.target.value)} />}
+                </Field>
+              </div>
+            </div>
           </Section>
         </div>
       )}
 
       {tab === 'ia' && (
         <div className="flex flex-col gap-4">
-          <Section title="OpenRouter (IA)" description="Transcrição de áudio, leitura das conversas, sugestões de resposta e leitura do relatório.">
+          <Section title="OpenRouter (IA)" description="Leitura de áudio, imagem e PDF, leitura das conversas, sugestões de resposta e leitura do relatório.">
             <div className="flex flex-col gap-4">
               <SecretField
                 name="openrouter_api_key"
@@ -666,7 +794,7 @@ export function SettingsPage() {
                 {q.data.secrets.openrouter_api_key && <OpenRouterTest />}
               </SecretField>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Modelo rápido" hint="Transcrição e classificação">
+                <Field label="Modelo rápido" hint="Áudio, imagem, PDF e classificação">
                   {(id) => <Input id={id} value={draft.aiModelFast} disabled={ro} onChange={(e) => set('aiModelFast')(e.target.value)} className="font-mono text-sm" />}
                 </Field>
                 <Field label="Modelo de resposta" hint="Sugestões e respostas automáticas">
@@ -682,16 +810,50 @@ export function SettingsPage() {
               />
             </div>
           </Section>
+          <Section title="Atendente IA: tempos" description="Valem para os dois experts. O modo de cada um (desligada, só sugere, responde sozinha) fica na aba Experts.">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <NumField label="Espera o lead parar de escrever (s)" hint="Junta as mensagens seguidas e lê tudo de uma vez" value={draft.aiDebounceSeconds} onChange={set('aiDebounceSeconds')} disabled={ro} />
+              <NumField
+                label="Fica quieta depois que a equipe escreve (min)"
+                hint="Se alguém respondeu pelo celular ou pelo CRM nesse tempo, a IA não responde sozinha"
+                value={draft.teamTakeoverMinutes}
+                onChange={set('teamTakeoverMinutes')}
+                disabled={ro}
+              />
+              <NumField
+                label="Lead quente espera a Cibelly por (min)"
+                hint="Nesse tempo a IA não responde sozinha. Se a Cibelly não pegar, o aviso fecha e a IA volta"
+                value={draft.hotHandoffMinutes}
+                onChange={set('hotHandoffMinutes')}
+                disabled={ro}
+              />
+            </div>
+          </Section>
+          <Section title="Avisos no WhatsApp" description="Saem por um chip conectado (do próprio expert quando dá) e trazem o link da conversa no CRM.">
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <PhoneField label="WhatsApp da Cibelly" hint="Recebe cada lead quente. Vazio: só aparece na fila" value={draft.cibellyAlertPhone} onChange={set('cibellyAlertPhone')} disabled={ro} />
+                <PhoneField label="WhatsApp do suporte" hint="Recebe cada aluno que chamar. Vazio: só alerta no CRM" value={draft.supportAlertPhone} onChange={set('supportAlertPhone')} disabled={ro} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <NumField
+                  label="Responde o aluno depois de (min)"
+                  hint="Se ninguém respondeu até lá. 0 desliga. Só com envios automáticos"
+                  value={draft.studentAckMinutes}
+                  onChange={set('studentAckMinutes')}
+                  disabled={ro}
+                />
+                <Field label="Texto para o aluno" className="sm:col-span-2">
+                  {(id) => <Textarea id={id} rows={3} value={draft.studentAckText} onChange={(e) => set('studentAckText')(e.target.value)} disabled={ro || draft.studentAckMinutes === 0} />}
+                </Field>
+              </div>
+            </div>
+          </Section>
           <Section title="Avisos no Telegram" description="Alertas na hora e os relatórios do analista. Para configurar depois.">
             <div className="flex flex-col gap-4">
               <SecretField name="telegram_bot_token" label="Token do bot" hint="Dado pelo @BotFather ao criar o bot." info={q.data.secrets.telegram_bot_token} canEdit={can('admin')} />
               <SecretField name="telegram_chat_id" label="ID do grupo" hint="Grupo onde o bot posta." info={q.data.secrets.telegram_chat_id} canEdit={can('admin')} plain />
             </div>
-          </Section>
-          <Section title="Aviso de aluno no WhatsApp" description="Quando um aluno chama no número de vendas, o chip manda um aviso para este número.">
-            <Field label="WhatsApp do suporte" hint={draft.supportAlertPhone ? `Vai para +${draft.supportAlertPhone}` : 'Vazio: só alerta no CRM'} className="max-w-xs">
-              {(id) => <Input id={id} inputMode="tel" value={draft.supportAlertPhone} disabled={ro} onChange={(e) => set('supportAlertPhone')(onlyDigitsPhone(e.target.value))} placeholder="5511999998888" />}
-            </Field>
           </Section>
         </div>
       )}
@@ -717,7 +879,7 @@ export function SettingsPage() {
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 px-4 py-3 shadow-pop backdrop-blur lg:left-56">
           <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-fg">
-              {changed.length} alteração(ões) sem salvar{invalid && <span className="text-danger"> · preencha os números</span>}
+              {changed.length} alteração(ões) sem salvar{invalid && <span className="text-danger"> · confira os números e telefones</span>}
             </p>
             <div className="flex gap-2">
               <Button onClick={() => setDraft(saved!)}>Descartar</Button>

@@ -21,10 +21,12 @@ interface AgentsData {
 }
 
 const AGENT_TEXT: Record<string, string> = {
-  Orquestrador: 'Recebe as mensagens, agenda a cadência (00, triagem das 2h, D0–D7, reativação, nutrição) e dispara os fluxos respeitando janela, intervalo e limite de cada chip.',
-  'Atendente IA': 'Transcreve áudios, lê cada conversa (saída, compra, aluno, objeção, perfil) e sugere a resposta. No modo automático responde sozinha fora da janela quente.',
-  Analista: 'Monta o relatório do dia e da semana, com uma leitura curta do que foi bem e do que preocupa.',
-  Monitor: 'Confere chips, a fila de mensagens e a Evolution; avisa quando algo cai.',
+  Orquestrador:
+    'Recebe as mensagens, agenda a cadência (00, triagem das 2h, D0–D7, reativação, nutrição) e dispara os fluxos: vários ao mesmo tempo por chip, um começando a cada poucos segundos, dentro da janela e do limite diário. Fluxo marcado "revisar" não sai.',
+  'Atendente IA':
+    'Espera o lead parar de escrever, lê texto, áudio, imagem e PDF e decide: saída, compra ou comprovante, aluno, contato pessoal, objeção, perfil e lead quente (vai para a Cibelly). Sugere a resposta; no modo automático responde sozinha, menos quando a equipe escreveu há pouco, quando a IA está pausada no lead ou quando ele espera a Cibelly.',
+  Analista: 'Monta o relatório do dia e da semana com conversão, funil e números de cada fluxo, uma leitura curta do que foi bem e do que preocupa, e manda por WhatsApp para os números cadastrados.',
+  Monitor: 'Confere chips, a fila de mensagens e a Evolution; avisa quando algo cai. Manda WhatsApp para a Cibelly (lead quente) e para o suporte (aluno).',
 };
 
 function health(j: Job): { tone: 'green' | 'amber' | 'red' | 'neutral'; label: string } {
@@ -46,7 +48,7 @@ export function AgentsPage() {
       <PageHeader title="Agentes" description="O que roda sozinho no servidor, e quando foi a última vez." />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Mensagens na fila de entrada" value={num(qs.events)} />
-        <Stat label="Áudios para transcrever" value={num(qs.transcripts)} />
+        <Stat label="Áudios, imagens e PDFs para ler" value={num(qs.transcripts)} />
         <Stat label="Chamadas de IA hoje" value={num(qs.aiCallsToday)} sub={`${qs.aiErrorsToday} com erro`} />
         <Stat label="Custo de IA hoje" value={`US$ ${qs.aiCostToday.toFixed(2)}`} />
       </div>

@@ -4,10 +4,10 @@ import { errMsg, log } from '../log';
 import { addDays, atLocal, localDate, minuteOfDay, parseHHMM } from '../time';
 import { flowByCode } from './flows';
 import { addEvent, raiseAlert } from './history';
-import { cancelPendingRuns, getLead, moveToStep, resumeFromConversa, setStage } from './leads';
+import { cancelPendingRuns, coolDown, getLead, moveToStep, queueMessage, resumeFromConversa, setStage } from './leads';
 import { advanceAfterRun, createRun } from './runs';
 import { loadSettings, timing, type Settings } from './settings';
-import { SYSTEM, type Ctx, type LeadRow, type RunRow } from './types';
+import { SYSTEM, type Ctx, type FlowRow, type LeadRow, type RunRow } from './types';
 
 export async function schedulerTick(ctx: Ctx) {
   const s = await loadSettings(ctx.db);
@@ -18,7 +18,21 @@ export async function schedulerTick(ctx: Ctx) {
     stalled: await resumeStalled(ctx, s, now),
     touches: await scheduleDueTouches(ctx, s, now),
     expired: await expireRuns(ctx, s, now),
+    cooled: await coolHotLeads(ctx, s, now),
+    students: await ackStudents(ctx, s, now),
   };
+}
+
+/** Fluxo marcado "revisar" (rascunho do doc de copies) não sai até alguém abrir e salvar. */
+async function reviewAlert(db: Ctx['db'], flow: FlowRow, now: Date) {
+  const [e] = await db<{ name: string }[]>`select name from experts where id = ${flow.expert_id}`;
+  await raiseAlert(db, {
+    kind: 'flow_review',
+    severity: 'warn',
+    title: `Fluxo ${flow.code} (${e?.name ?? flow.expert_id}) está marcado para revisar e não está saindo`,
+    body: 'Abra o fluxo na tela Fluxos, confira as mensagens e o áudio e clique em Salvar. Depois de salvo, ele volta a sair.',
+    dedupeKey: `review:${flow.id}:${localDate(now)}`,
+  });
 }
 
 /** Cada lead trancado na sua própria transação: entrada de mensagem e agendador nunca mexem no mesmo lead ao mesmo tempo. */
@@ -50,8 +64,9 @@ async function scheduleFirstFlows(ctx: Ctx, s: Settings, now: Date) {
   return eachLocked(ctx, rows.map((r) => r.id), async (lead, tx) => {
     if (lead.stage !== 'novo') return;
     const flow = await flowByCode(tx, lead.expert_id, FIRST_FLOW_CODE);
-    if (!flow || !flow.active) {
-      await setStage(tx, lead, 'atendimento', {}, SYSTEM, 'sem fluxo 00 ativo');
+    if (!flow || !flow.active || flow.needs_review) {
+      if (flow?.needs_review) await reviewAlert(tx, flow, now);
+      await setStage(tx, lead, 'atendimento', {}, SYSTEM, flow?.needs_review ? 'fluxo 00 marcado para revisar: não saiu' : 'sem fluxo 00 ativo');
       return;
     }
     const { run } = await createRun(tx, s, lead, flow, FIRST_FLOW_CODE, now);
@@ -126,8 +141,10 @@ async function scheduleDueTouches(ctx: Ctx, s: Settings, now: Date) {
     }
     const code = flowCodeForTouch(pos.key, lead);
     const flow = code ? await flowByCode(tx, lead.expert_id, code) : null;
-    if (!code || !flow || !flow.active) {
-      if (code) await addEvent(tx, lead.id, 'touch_skipped', SYSTEM, { detail: `${pos.key.toUpperCase()} pulado: fluxo ${code} inexistente ou desativado` });
+    if (!code || !flow || !flow.active || flow.needs_review) {
+      if (flow?.needs_review) await reviewAlert(tx, flow, now);
+      const why = flow?.needs_review ? 'marcado para revisar' : 'inexistente ou desativado';
+      if (code) await addEvent(tx, lead.id, 'touch_skipped', SYSTEM, { detail: `${pos.key.toUpperCase()} pulado: fluxo ${code} ${why}` });
       await moveToStep(tx, s, lead, lead.track, lead.track_anchor, pos.step + 1, now, SYSTEM);
       return;
     }
@@ -185,6 +202,34 @@ async function expireRuns(ctx: Ctx, s: Settings, now: Date) {
     });
   }
   return { stale: stale.length, old00: old.length, stuck: stuck.length };
+}
+
+/** Lead quente que a Cibelly não pegou a tempo: sai da fila quente e a IA volta a responder. */
+async function coolHotLeads(ctx: Ctx, s: Settings, now: Date) {
+  const limit = new Date(now.getTime() - s.hotHandoffMinutes * 60_000);
+  const rows = await ctx.db<{ id: string }[]>`select id from leads where hot_at <= ${limit} order by hot_at limit 100`;
+  return eachLocked(ctx, rows.map((r) => r.id), async (lead, tx) => {
+    if (!lead.hot_at || lead.hot_at > limit) return;
+    await coolDown(tx, lead, SYSTEM, `ninguém pegou o lead quente em ${s.hotHandoffMinutes} min: a IA volta a responder`);
+  });
+}
+
+/** Aluno que escreveu no comercial e ficou sem resposta: um aviso de que o suporte já foi chamado (uma vez por dia). */
+async function ackStudents(ctx: Ctx, s: Settings, now: Date) {
+  if (s.sendMode !== 'live' || s.studentAckMinutes <= 0) return 0;
+  const due = new Date(now.getTime() - s.studentAckMinutes * 60_000);
+  const rows = await ctx.db<{ id: string }[]>`
+    select l.id from leads l join experts e on e.id = l.expert_id and e.support_alert
+    where l.stage = 'aluno' and l.last_message_dir = 'in'
+      and l.last_inbound_at <= ${due} and l.last_inbound_at > ${new Date(now.getTime() - 86_400_000)}
+      and not exists (
+        select 1 from messages m where m.lead_id = l.id and m.direction = 'out' and m.origin = 'sistema' and m.created_at > now() - interval '1 day')
+    limit 50`;
+  return eachLocked(ctx, rows.map((r) => r.id), async (lead, tx) => {
+    if (lead.stage !== 'aluno' || lead.last_message_dir !== 'in') return;
+    await queueMessage(tx, lead, s.studentAckText, 'sistema');
+    await addEvent(tx, lead.id, 'note', SYSTEM, { detail: 'aviso automático ao aluno: o suporte já foi chamado' });
+  });
 }
 
 export interface BatchResult {

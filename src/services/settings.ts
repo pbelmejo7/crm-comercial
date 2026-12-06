@@ -3,6 +3,8 @@ import type { Q } from '../db';
 import type { TimingSettings } from '../domain/rules';
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const phone = z.string().regex(/^\d{12,15}$/);
+const optionalPhone = z.string().regex(/^(\d{12,15})?$/);
 
 export const SettingsSchema = z.object({
   sendMode: z.enum(['off', 'approval', 'live']),
@@ -24,10 +26,19 @@ export const SettingsSchema = z.object({
   aiGate: z.boolean(),
   farewellEnabled: z.boolean(),
   farewellText: z.string().min(1).max(1000),
-  supportAlertPhone: z.string().regex(/^(\d{12,15})?$/),
+  supportAlertPhone: optionalPhone,
+  cibellyAlertPhone: optionalPhone,
+  aiDebounceSeconds: z.number().int().min(0).max(120),
+  teamTakeoverMinutes: z.number().int().min(0).max(1440),
+  hotHandoffMinutes: z.number().int().min(10).max(1440),
+  studentAckMinutes: z.number().int().min(0).max(240),
+  studentAckText: z.string().min(1).max(1000),
   dailyReportTime: hhmm,
   weeklyReportWeekday: z.number().int().min(1).max(7),
   weeklyReportTime: hhmm,
+  reportPhones: z.array(phone).max(5),
+  reportInstanceId: z.string().max(60),
+  dailyReportWhatsappUntil: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
@@ -53,10 +64,24 @@ export const DEFAULT_SETTINGS: Settings = {
   farewellEnabled: true,
   farewellText: 'Tudo bem, não vou mais te mandar mensagens por aqui. Se um dia quiser retomar, é só chamar. Um abraço!',
   supportAlertPhone: '',
+  cibellyAlertPhone: '',
+  aiDebounceSeconds: 20,
+  teamTakeoverMinutes: 60,
+  hotHandoffMinutes: 120,
+  studentAckMinutes: 10,
+  studentAckText: 'Oi! Recebi sua mensagem e já passei para o suporte de alunos. Em instantes alguém da equipe te responde por aqui.',
   dailyReportTime: '21:30',
   weeklyReportWeekday: 5,
   weeklyReportTime: '12:00',
+  reportPhones: [],
+  reportInstanceId: '',
+  dailyReportWhatsappUntil: '',
 };
+
+/** Números de pessoas da equipe que recebem avisos: nunca viram lead. */
+export function alertPhones(s: Settings): string[] {
+  return [s.supportAlertPhone, s.cibellyAlertPhone, ...s.reportPhones].filter(Boolean);
+}
 
 export async function loadSettings(db: Q): Promise<Settings> {
   const [row] = await db<{ value: Partial<Settings> }[]>`select value from settings where key = 'app'`;

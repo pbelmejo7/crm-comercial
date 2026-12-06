@@ -13,8 +13,8 @@ import {
 } from '../domain/rules';
 import { REPLY_TO_CONVERSA, type Stage } from '../domain/stages';
 import { localDate } from '../time';
-import { addEvent, raiseAlert } from './history';
-import { timing, type Settings } from './settings';
+import { addEvent, raiseAlert, resolveAlerts } from './history';
+import { alertPhones, loadSettings, timing, type Settings } from './settings';
 import type { Actor, ExpertRow, LeadRow } from './types';
 
 export async function getLead(db: Q, id: string, lock = false): Promise<LeadRow | null> {
@@ -37,7 +37,9 @@ export async function findLeadByContact(db: Q, expertId: string, phone: string |
 
 export async function isTeamNumber(db: Q, phone: string | null): Promise<boolean> {
   if (!phone) return false;
-  const v = db.array(brVariants(phone));
+  const variants = brVariants(phone);
+  if (alertPhones(await loadSettings(db)).some((p) => variants.includes(p))) return true;
+  const v = db.array(variants);
   const [r] = await db<{ team: boolean }[]>`
     select exists(select 1 from team_numbers where phone = any(${v}::text[]))
         or exists(select 1 from instances where phone = any(${v}::text[])) as team`;
@@ -114,6 +116,7 @@ export async function cancelPendingRuns(db: Q, leadId: string, reason: string) {
 }
 
 const CLEAR_TRACK = { track: null, track_anchor: null, track_step: null, next_touch_at: null };
+const CLOSE = { ...CLEAR_TRACK, hot_at: null, hot_reason: null };
 
 /** Coloca o lead no próximo toque válido da trilha (pulando dias perdidos) ou fecha a trilha. */
 export async function moveToStep(
@@ -176,28 +179,78 @@ export async function queueMessage(db: Q, lead: LeadRow, text: string, origin: '
 
 export async function optOut(db: Q, s: Settings, lead: LeadRow, actor: Actor, detail: string, farewell: boolean): Promise<LeadRow> {
   await cancelPendingRuns(db, lead.id, 'pediu para sair');
-  const l = await setStage(db, lead, 'fora', { ...CLEAR_TRACK, opted_out_at: new Date() }, actor, detail);
+  const l = await setStage(db, lead, 'fora', { ...CLOSE, opted_out_at: new Date() }, actor, detail);
   if (farewell && s.farewellEnabled && s.sendMode === 'live') await queueMessage(db, l, s.farewellText, 'sistema');
   return l;
 }
 
 export async function markWon(db: Q, lead: LeadRow, actor: Actor, detail: string): Promise<LeadRow> {
   await cancelPendingRuns(db, lead.id, 'comprou');
-  return setStage(db, lead, 'ganho', { ...CLEAR_TRACK, won_at: new Date() }, actor, detail);
+  return setStage(db, lead, 'ganho', { ...CLOSE, won_at: new Date() }, actor, detail);
+}
+
+/** Compra declarada (ou comprovante): a venda só vale depois de conferida na Applyfy. */
+export async function purchaseAlert(db: Q, lead: LeadRow, what: string) {
+  await raiseAlert(db, {
+    kind: 'purchase',
+    severity: 'info',
+    title: `Lead ${what}: confirmar na Applyfy`,
+    body: `${lead.name ?? lead.push_name ?? 'Sem nome'} · ${formatPhone(lead.phone)}`,
+    leadId: lead.id,
+    instanceId: lead.instance_id,
+    dedupeKey: `purchase:${lead.id}`,
+  });
 }
 
 export async function toAluno(db: Q, lead: LeadRow, actor: Actor, detail: string): Promise<LeadRow> {
   await cancelPendingRuns(db, lead.id, 'aluno ou suporte');
-  return setStage(db, lead, 'aluno', { ...CLEAR_TRACK }, actor, detail);
+  return setStage(db, lead, 'aluno', { ...CLOSE }, actor, detail);
+}
+
+/** Família, amigo, fornecedor: sai do comercial e nada automático vai para ele. */
+export async function toPessoal(db: Q, lead: LeadRow, actor: Actor, detail: string): Promise<LeadRow> {
+  await cancelPendingRuns(db, lead.id, 'contato pessoal');
+  await resolveAlerts(db, `hot:${lead.id}`);
+  return setStage(db, lead, 'pessoal', { ...CLOSE }, actor, detail);
+}
+
+/**
+ * Lead quente (quer pagar, pede uma pessoa, fala de pagamento): sobe na fila da Cibelly e ela recebe aviso.
+ * Devolve null se o lead já estava marcado.
+ */
+export async function markHot(db: Q, lead: LeadRow, reason: string, actor: Actor, now: Date): Promise<LeadRow | null> {
+  if (lead.hot_at || lead.stage === 'cibelly') return null;
+  const [l] = await db<LeadRow[]>`
+    update leads set hot_at = ${now}, hot_reason = ${reason.slice(0, 200)}, updated_at = now() where id = ${lead.id} returning *`;
+  await addEvent(db, lead.id, 'hot', actor, { detail: `lead quente: ${reason}` });
+  await raiseAlert(db, {
+    kind: 'hot',
+    severity: 'warn',
+    title: `Lead quente para a Cibelly: ${lead.name ?? lead.push_name ?? formatPhone(lead.phone)}`,
+    body: `${formatPhone(lead.phone)} · ${reason}`,
+    leadId: lead.id,
+    instanceId: lead.instance_id,
+    dedupeKey: `hot:${lead.id}`,
+  });
+  return l!;
+}
+
+/** A Cibelly não pegou o lead quente a tempo: sai da fila quente e a IA volta a responder. */
+export async function coolDown(db: Q, lead: LeadRow, actor: Actor, detail: string): Promise<LeadRow> {
+  await resolveAlerts(db, `hot:${lead.id}`);
+  const [l] = await db<LeadRow[]>`update leads set hot_at = null, hot_reason = null, updated_at = now() where id = ${lead.id} returning *`;
+  await addEvent(db, lead.id, 'note', actor, { detail });
+  return l!;
 }
 
 export async function takeCibelly(db: Q, lead: LeadRow, actor: Actor): Promise<LeadRow> {
   await cancelPendingRuns(db, lead.id, 'com a Cibelly');
+  await resolveAlerts(db, `hot:${lead.id}`);
   return setStage(
     db,
     lead,
     'cibelly',
-    { cibelly_at: new Date(), assigned_to: actor.userId ?? null, next_touch_at: null, resume_stage: lead.stage },
+    { cibelly_at: new Date(), assigned_to: actor.userId ?? null, next_touch_at: null, resume_stage: lead.stage, hot_at: null, hot_reason: null },
     actor,
     `pegou o lead: ${actor.name}`,
   );
@@ -232,7 +285,7 @@ export async function supportAlert(db: Q, lead: LeadRow, expert: ExpertRow, text
 
 /** Sinais claros no texto do lead: sair, compra declarada, suporte e perfil. */
 export async function applySignals(db: Q, s: Settings, lead: LeadRow, expert: ExpertRow, text: string | null, actor: Actor): Promise<LeadRow> {
-  if (!text || lead.stage === 'fora') return lead;
+  if (!text || lead.stage === 'fora' || lead.stage === 'pessoal') return lead;
   const sig = detect(text);
   const quote = `"${text.slice(0, 80)}"`;
   if (sig.optOut) return optOut(db, s, lead, actor, `pediu para sair: ${quote}`, true);
@@ -242,14 +295,7 @@ export async function applySignals(db: Q, s: Settings, lead: LeadRow, expert: Ex
   }
   if (sig.purchase) {
     const won = await markWon(db, lead, actor, `disse que comprou: ${quote}`);
-    await raiseAlert(db, {
-      kind: 'purchase',
-      severity: 'info',
-      title: 'Lead disse que comprou: confirmar na Applyfy',
-      body: `${lead.name ?? lead.push_name ?? 'Sem nome'} · ${formatPhone(lead.phone)}`,
-      leadId: lead.id,
-      dedupeKey: `purchase:${lead.id}`,
-    });
+    await purchaseAlert(db, won, 'disse que comprou');
     return won;
   }
   if (sig.support) {

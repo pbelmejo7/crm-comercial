@@ -111,6 +111,9 @@ export interface LeadCard {
   source: string;
   nextTouchAt: string | null;
   hotUntil: string | null;
+  hotAt: string | null;
+  hotReason: string | null;
+  aiPaused: boolean;
   lastMessageAt: string | null;
   lastMessageDir: 'in' | 'out' | null;
   lastMessagePreview: string | null;
@@ -282,29 +285,54 @@ export interface Settings {
   farewellEnabled: boolean;
   farewellText: string;
   supportAlertPhone: string;
+  cibellyAlertPhone: string;
+  aiDebounceSeconds: number;
+  teamTakeoverMinutes: number;
+  hotHandoffMinutes: number;
+  studentAckMinutes: number;
+  studentAckText: string;
   dailyReportTime: string;
   weeklyReportWeekday: number;
   weeklyReportTime: string;
+  reportPhones: string[];
+  reportInstanceId: string;
+  dailyReportWhatsappUntil: string;
+}
+
+export interface FlowStats {
+  code: string;
+  name: string;
+  sent: number;
+  replied: number;
+  optOut: number;
+  won: number;
 }
 
 export interface ExpertStats {
   expertId: string;
   name: string;
+  aiMode: string;
   newLeads: number;
   firstContacts: number;
   touches: Record<string, number>;
   touchesSkipped: number;
   replied: number;
+  hot: number;
   cibelly: number;
+  cibellyWon: number;
   won: number;
+  conversionPct: number | null;
   optOut: number;
   alunos: number;
+  waiting: number;
   stages: Record<string, number>;
+  flows: FlowStats[];
 }
 
 export interface ReportData {
   from: string;
   to: string;
+  sendMode: SendMode;
   experts: ExpertStats[];
   chips: { id: string; label: string; status: string; sent: number; failed: number }[];
   alertsOpened: number;

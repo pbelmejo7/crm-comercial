@@ -18,11 +18,32 @@ export async function sendTelegram(ctx: Ctx, text: string): Promise<boolean> {
   return true;
 }
 
+/** Chip conectado para mandar aviso à equipe: o preferido, se estiver conectado; senão o primeiro conectado (Cauã antes). */
+export async function openInstanceId(ctx: Ctx, preferred: string | null): Promise<string | null> {
+  const [row] = await ctx.db<{ id: string }[]>`
+    select id from instances where status = 'open'
+    order by (id = ${preferred ?? ''}) desc, (expert_id = 'caua') desc, id limit 1`;
+  return row?.id ?? null;
+}
+
+/** Aviso por WhatsApp para números da equipe. Sai do chip do expert e não vira conversa de lead. */
+export async function sendToTeam(ctx: Ctx, phones: string[], text: string, preferred: string | null): Promise<number> {
+  if (!phones.length) return 0;
+  const instance = await openInstanceId(ctx, preferred);
+  if (!instance) throw new Error('nenhum chip conectado para mandar o aviso');
+  let sent = 0;
+  for (const phone of phones) {
+    await ctx.evo.sendText(instance, phone, text, 1200);
+    sent++;
+  }
+  return sent;
+}
+
 const ICON: Record<string, string> = { critical: '🚨', warn: '⚠️', info: 'ℹ️' };
 
 /**
- * Alertas novos saem pelo Telegram (quando configurado). Alerta de aluno/suporte também vai por WhatsApp
- * para o número do suporte, saindo do chip do expert (sem virar conversa de lead).
+ * Alertas novos saem pelo Telegram (quando configurado). Por WhatsApp: aluno/suporte vai para o número do suporte
+ * e lead quente vai para a Cibelly, com o link da conversa no CRM.
  */
 export async function notifyTick(ctx: Ctx): Promise<{ telegram: number; whatsapp: number }> {
   const s = await loadSettings(ctx.db);
@@ -33,21 +54,19 @@ export async function notifyTick(ctx: Ctx): Promise<{ telegram: number; whatsapp
   let telegram = 0;
   let whatsapp = 0;
   for (const a of rows) {
-    const text = `${ICON[a.severity] ?? ''} ${a.title}${a.body ? `\n${a.body}` : ''}`;
+    const link = a.lead_id && ctx.config.PUBLIC_URL ? `\n${ctx.config.PUBLIC_URL}/conversas/${a.lead_id}` : '';
     try {
-      if (await sendTelegram(ctx, text)) telegram++;
+      if (await sendTelegram(ctx, `${ICON[a.severity] ?? ''} ${a.title}${a.body ? `\n${a.body}` : ''}${link}`)) telegram++;
     } catch (e) {
       log.warn('telegram falhou', { error: errMsg(e) });
     }
-    if (a.kind === 'support' && s.supportAlertPhone && a.instance_id) {
+    const phone = a.kind === 'support' ? s.supportAlertPhone : a.kind === 'hot' ? s.cibellyAlertPhone : '';
+    if (phone) {
       try {
-        const [inst] = await ctx.db<{ status: string }[]>`select status from instances where id = ${a.instance_id}`;
-        if (inst?.status === 'open') {
-          await ctx.evo.sendText(a.instance_id, s.supportAlertPhone, `🔔 ${a.title}\n${a.body ?? ''}`.trim(), 1200);
-          whatsapp++;
-        }
+        const icon = a.kind === 'hot' ? '🔥' : '🔔';
+        whatsapp += await sendToTeam(ctx, [phone], `${icon} ${a.title}\n${a.body ?? ''}${link}`.trim(), a.instance_id);
       } catch (e) {
-        log.warn('aviso de suporte por WhatsApp falhou', { error: errMsg(e) });
+        log.warn('aviso por WhatsApp falhou', { kind: a.kind, error: errMsg(e) });
       }
     }
     await ctx.db`update alerts set notified_at = now() where id = ${a.id}`;

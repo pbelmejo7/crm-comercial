@@ -47,6 +47,9 @@ export interface LeadRow {
   won_at: Date | null;
   opted_out_at: Date | null;
   cibelly_at: Date | null;
+  hot_at: Date | null;
+  hot_reason: string | null;
+  ai_paused: boolean;
   assigned_to: string | null;
   unread_count: number;
   notes: string | null;

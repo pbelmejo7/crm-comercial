@@ -180,12 +180,22 @@ function ChipCard({ chip }: { chip: Instance }) {
             <p className="text-xs text-subtle-fg">{chip.sendingEnabled ? 'fluxos saem por este chip' : 'pausado: só mensagens manuais'}</p>
           </div>
         </div>
-        <Field label={`Limite de fluxos por dia (hoje: ${chip.sentToday})`}>
+        <Field label={`Limite de fluxos por dia (hoje: ${chip.sentToday})`} hint="Padrão 1.000">
           {(id) => <Input id={id} type="number" min={0} value={cap} disabled={!owner} onChange={(e) => setCap(e.target.value)} onBlur={() => Number(cap) !== chip.dailyCap && patch.mutate({ dailyCap: Number(cap) })} />}
         </Field>
-        <Field label="Intervalo mínimo entre fluxos (s)">
+        <Field label="Segundos entre um fluxo e o próximo" hint="Padrão 3,5 s. Até 5 leads recebendo ao mesmo tempo por chip">
           {(id) => (
-            <Input id={id} type="number" min={0} value={gap} disabled={!owner} onChange={(e) => setGap(e.target.value)} onBlur={() => Number(gap) !== chip.minGapSeconds && patch.mutate({ minGapSeconds: Number(gap) })} />
+            <Input
+              id={id}
+              type="number"
+              min={0}
+              step={0.5}
+              inputMode="decimal"
+              value={gap}
+              disabled={!owner}
+              onChange={(e) => setGap(e.target.value)}
+              onBlur={() => gap !== '' && Number.isFinite(Number(gap)) && Number(gap) !== chip.minGapSeconds && patch.mutate({ minGapSeconds: Number(gap) })}
+            />
           )}
         </Field>
       </div>

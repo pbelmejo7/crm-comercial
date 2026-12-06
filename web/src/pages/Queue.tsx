@@ -39,12 +39,22 @@ export function QueuePage() {
   const q = useQuery({ queryKey: ['queue', expert], queryFn: () => api.get<QueueData>(`/queue?expert=${expert}`), refetchInterval: 8_000 });
   return (
     <div className="flex h-full min-h-0 flex-col p-4 sm:p-6">
-      <PageHeader title="Fila da Cibelly" description="Quem chegou nas últimas 2h, quem está com ela e quem escreveu e espera resposta (o mais antigo primeiro)." />
+      <PageHeader
+        title="Fila da Cibelly"
+        description="Quem quer comprar e quem chegou nas últimas 2h, quem está com ela e quem escreveu e espera resposta. Sempre o que espera há mais tempo primeiro."
+      />
       {q.isLoading && <Spinner />}
       <ErrorBox error={q.error} />
       {q.data && (
         <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-3">
-          <Lane title="Quentes (2h)" hint="Chegaram agora. O momento mais quente da venda." icon={<Flame className="size-4 text-warn" />} leads={q.data.hot} onOpen={setOpen} showExpert={expert === 'all'} />
+          <Lane
+            title="Quentes"
+            hint="Primeiro quem a IA marcou como pronto para comprar (você recebe WhatsApp), depois quem chegou nas últimas 2h."
+            icon={<Flame className="size-4 text-warn" />}
+            leads={q.data.hot}
+            onOpen={setOpen}
+            showExpert={expert === 'all'}
+          />
           <Lane title="Com a Cibelly" hint="Fora da automação até ela devolver." icon={<Hand className="size-4 text-violet-600" />} leads={q.data.cibelly} onOpen={setOpen} showExpert={expert === 'all'} />
           <Lane title="Esperando resposta" hint="O lead escreveu por último." icon={<MessageCircleReply className="size-4 text-primary" />} leads={q.data.waiting} onOpen={setOpen} showExpert={expert === 'all'} />
         </div>

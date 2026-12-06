@@ -98,6 +98,7 @@ export async function setupEnv(settings: Partial<Settings> = {}): Promise<TestEn
   const db = testDb();
   await resetDb(db);
   await seed(db, resolve('seed'), () => {});
+  await db`update flows set needs_review = false`;
   await saveSettings(db, { sendMode: 'live', ...settings }, null);
   await db`
     insert into instances (id, expert_id, label, phone, status, sending_enabled, min_gap_seconds)

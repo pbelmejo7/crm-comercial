@@ -5,8 +5,11 @@ import {
   Check,
   CheckCheck,
   CircleDollarSign,
+  CirclePause,
+  CirclePlay,
   Clock,
   FileText,
+  Flame,
   Hand,
   LoaderCircle,
   Pencil,
@@ -14,6 +17,7 @@ import {
   ShieldQuestion,
   Sparkles,
   Undo2,
+  UserRound,
   Workflow,
   X,
 } from 'lucide-react';
@@ -30,7 +34,7 @@ export function stageTone(stage: string): 'neutral' | 'blue' | 'green' | 'amber'
   if (stage === 'cibelly' || stage === 'conversa') return 'violet';
   if (stage === 'ganho') return 'green';
   if (stage === 'fora') return 'red';
-  if (stage === 'aluno' || stage === 'encerrado') return 'neutral';
+  if (stage === 'aluno' || stage === 'encerrado' || stage === 'pessoal') return 'neutral';
   return 'blue';
 }
 
@@ -40,6 +44,12 @@ function StatusTicks({ status }: { status: string }) {
   if (status === 'delivered') return <CheckCheck className="size-3.5" aria-label="entregue" />;
   if (status === 'read' || status === 'played') return <CheckCheck className="size-3.5 text-sky-500" aria-label="lida" />;
   return <Check className="size-3.5" aria-label="enviada" />;
+}
+
+function MediaReading({ m }: { m: Message }) {
+  if (m.transcript) return <p className="mt-1 rounded-md bg-muted/70 px-2 py-1 text-xs text-muted-fg"><Sparkles className="mr-1 inline size-3" aria-hidden />Leitura da IA: {m.transcript}</p>;
+  if (m.transcriptStatus === 'pending') return <p className="mt-1 text-xs text-subtle-fg">a IA está lendo…</p>;
+  return null;
 }
 
 function Bubble({ m }: { m: Message }) {
@@ -58,18 +68,24 @@ function Bubble({ m }: { m: Message }) {
     );
   } else if (m.type === 'image' && m.mediaId) {
     content = (
-      <a href={mediaUrl(m.mediaId)} target="_blank" rel="noreferrer">
-        <img src={mediaUrl(m.mediaId)} alt={m.body ?? 'imagem'} className="max-h-72 rounded-md" loading="lazy" />
-        {m.body && <p className="mt-1 whitespace-pre-wrap">{m.body}</p>}
-      </a>
+      <div>
+        <a href={mediaUrl(m.mediaId)} target="_blank" rel="noreferrer">
+          <img src={mediaUrl(m.mediaId)} alt={m.body ?? 'imagem'} className="max-h-72 rounded-md" loading="lazy" />
+          {m.body && <p className="mt-1 whitespace-pre-wrap">{m.body}</p>}
+        </a>
+        <MediaReading m={m} />
+      </div>
     );
   } else if (m.type === 'video' && m.mediaId) {
     content = <video controls preload="none" src={mediaUrl(m.mediaId)} className="max-h-72 rounded-md" />;
   } else if (m.type === 'document' && m.mediaId) {
     content = (
-      <a href={mediaUrl(m.mediaId)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline">
-        <FileText className="size-4" aria-hidden /> {m.body ?? 'documento'}
-      </a>
+      <div>
+        <a href={mediaUrl(m.mediaId)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline">
+          <FileText className="size-4" aria-hidden /> {m.body ?? 'documento'}
+        </a>
+        <MediaReading m={m} />
+      </div>
     );
   } else if (m.type === 'sticker') {
     content = <span className="text-subtle-fg">[figurinha]</span>;
@@ -355,7 +371,7 @@ function Details({ data, onChanged }: { data: LeadFull; onChanged: () => void })
     onSuccess: onChanged,
     onError: (e) => toast(e instanceof Error ? e.message : 'não deu certo', 'error'),
   });
-  const closed = ['ganho', 'aluno', 'fora'].includes(l.stage);
+  const closed = ['ganho', 'aluno', 'fora', 'pessoal'].includes(l.stage);
   const owner = can('admin', 'dono');
 
   async function run(action: string, ask?: { title: string; body: string; confirm: string; danger?: boolean }) {
@@ -367,6 +383,14 @@ function Details({ data, onChanged }: { data: LeadFull; onChanged: () => void })
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      {l.hotAt && (
+        <p className="flex items-start gap-2 rounded-xl border border-warn/40 bg-warn-soft p-3 text-sm">
+          <Flame className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+          <span>
+            <strong>Lead quente</strong> {relative(l.hotAt)}: {l.hotReason ?? 'quer comprar'}. A IA não responde sozinha até alguém pegar o lead ou passar o tempo de espera.
+          </span>
+        </p>
+      )}
       <section aria-label="Ações" className="grid grid-cols-2 gap-2">
         {l.stage !== 'cibelly' ? (
           <Button variant="primary" icon={<Hand className="size-4" />} onClick={() => run('pegar')} disabled={closed && !owner}>
@@ -389,6 +413,18 @@ function Details({ data, onChanged }: { data: LeadFull; onChanged: () => void })
         <Button icon={<ShieldQuestion className="size-4" />} disabled={l.stage === 'aluno'} onClick={() => run('aluno', { title: 'É aluno ou suporte?', body: 'O lead sai do comercial e não recebe mais vendas.', confirm: 'É aluno' })}>
           Aluno/suporte
         </Button>
+        <Button icon={<UserRound className="size-4" />} disabled={l.stage === 'pessoal'} onClick={() => run('pessoal', { title: 'É um contato pessoal?', body: 'Família, amigo, fornecedor: sai do comercial e nada automático vai para ele.', confirm: 'É pessoal' })}>
+          Pessoal
+        </Button>
+        {l.aiPaused ? (
+          <Button icon={<CirclePlay className="size-4" />} onClick={() => run('retomar_ia')} title="A IA volta a ler e responder este lead">
+            Retomar IA
+          </Button>
+        ) : (
+          <Button icon={<CirclePause className="size-4" />} onClick={() => run('pausar_ia')} title="A IA para de sugerir e de responder este lead (continua lendo para pegar quem quer sair ou comprou)">
+            Pausar IA
+          </Button>
+        )}
         <Button variant="danger" icon={<Ban className="size-4" />} disabled={l.stage === 'fora'} onClick={() => run('parar', { title: 'Parar de enviar mensagens?', body: 'O lead vai para "Saiu" e recebe a mensagem de despedida (se estiver ligada).', confirm: 'Parar', danger: true })}>
           Pediu para sair
         </Button>
@@ -519,6 +555,12 @@ export function LeadPanel({ leadId, onClose, onBack }: { leadId: string; onClose
             <span>{expertName(l.expertId)}</span>
             <Badge tone={stageTone(l.stage)}>{stageLabel(l.stage)}</Badge>
             {l.estagio && <Badge>{l.estagio}</Badge>}
+            {l.hotAt && (
+              <Badge tone="red">
+                <Flame className="size-3" aria-hidden /> quente
+              </Badge>
+            )}
+            {l.aiPaused && <Badge>IA pausada</Badge>}
           </p>
         </div>
         {onClose && (

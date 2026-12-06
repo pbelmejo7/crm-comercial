@@ -23,6 +23,7 @@ import {
   takeCibelly,
   toAluno,
   toConversa,
+  toPessoal,
 } from '../../services/leads';
 import { SendError, sendTextNow } from '../../services/outbound';
 import { createRun } from '../../services/runs';
@@ -91,7 +92,7 @@ export function leadRoutes(ctx: Ctx) {
         : filter === 'waiting'
           ? db`and last_message_dir = 'in' and stage <> all(${db.array([...CLOSED_STAGES])}::text[])`
           : filter === 'hot'
-            ? db`and stage in ('novo', 'atendimento')`
+            ? db`and (stage in ('novo', 'atendimento') or (hot_at is not null and stage <> 'cibelly'))`
             : filter === 'mine'
               ? db`and assigned_to = ${user.id}`
               : db``;
@@ -106,7 +107,10 @@ export function leadRoutes(ctx: Ctx) {
   r.get('/queue', async (c) => {
     const expert = expertParam(c);
     const hot = await db<LeadRow[]>`
-      select * from leads where stage in ('novo', 'atendimento') ${byExpert(db, expert)} order by first_inbound_at desc nulls last limit 200`;
+      select * from leads
+      where (stage in ('novo', 'atendimento') or (hot_at is not null and stage <> all(${db.array([...CLOSED_STAGES, 'cibelly'])}::text[])))
+        ${byExpert(db, expert)}
+      order by (hot_at is not null) desc, coalesce(hot_at, first_inbound_at, created_at) asc limit 200`;
     const cibelly = await db<LeadRow[]>`
       select * from leads where stage = 'cibelly' ${byExpert(db, expert)} order by coalesce(last_message_at, stage_changed_at) desc limit 200`;
     const waiting = await db<LeadRow[]>`
@@ -217,7 +221,7 @@ export function leadRoutes(ctx: Ctx) {
   });
 
   const Action = z.object({
-    action: z.enum(['comprou', 'parar', 'objecao', 'pegar', 'soltar', 'aluno', 'conversa', 'base', 'cadencia', 'enviar_fluxo']),
+    action: z.enum(['comprou', 'parar', 'objecao', 'pegar', 'soltar', 'aluno', 'pessoal', 'conversa', 'base', 'cadencia', 'enviar_fluxo', 'pausar_ia', 'retomar_ia']),
     flowCode: z.string().regex(/^\d{2}$/).optional(),
   });
 
@@ -248,6 +252,15 @@ export function leadRoutes(ctx: Ctx) {
           return release(tx, s, lead, now, actor);
         case 'aluno':
           return toAluno(tx, lead, actor, `marcado como aluno/suporte por ${user.name}`);
+        case 'pessoal':
+          return toPessoal(tx, lead, actor, `marcado como contato pessoal por ${user.name}`);
+        case 'pausar_ia':
+        case 'retomar_ia': {
+          const paused = body.action === 'pausar_ia';
+          const [l] = await tx<LeadRow[]>`update leads set ai_paused = ${paused}, updated_at = now() where id = ${lead.id} returning *`;
+          await addEvent(tx, lead.id, 'note', actor, { detail: paused ? `IA pausada neste lead por ${user.name}` : `IA retomada neste lead por ${user.name}` });
+          return l!;
+        }
         case 'conversa':
           return toConversa(tx, lead, actor, `marcado em conversa por ${user.name}`);
         case 'base':

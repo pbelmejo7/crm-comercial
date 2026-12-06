@@ -1,4 +1,4 @@
-import { Clock, Flame } from 'lucide-react';
+import { Clock, Flame, CirclePause } from 'lucide-react';
 import { serverNow, type LeadCard as Lead } from '../lib/api';
 import { useApp } from '../lib/app';
 import { PROFILE_LABEL, relative, shortWhen } from '../lib/format';
@@ -15,7 +15,7 @@ const TRACK = new Set(['d0', 'd1', 'd2', 'd3', 'd5', 'd7', 'r1', 'r2', 'r3', 'r_
 export function LeadCardView({ lead, onOpen, showExpert }: { lead: Lead; onOpen: (id: string) => void; showExpert?: boolean }) {
   const { expertName } = useApp();
   const hot = (lead.stage === 'novo' || lead.stage === 'atendimento') && lead.hotUntil;
-  const waiting = lead.lastMessageDir === 'in' && !['ganho', 'aluno', 'fora'].includes(lead.stage);
+  const waiting = lead.lastMessageDir === 'in' && !['ganho', 'aluno', 'fora', 'pessoal'].includes(lead.stage);
   return (
     <button
       type="button"
@@ -38,7 +38,17 @@ export function LeadCardView({ lead, onOpen, showExpert }: { lead: Lead; onOpen:
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         {lead.unread > 0 && <Badge tone="blue">{lead.unread} nova{lead.unread > 1 ? 's' : ''}</Badge>}
-        {hot && (
+        {lead.hotAt && (
+          <Badge tone="red">
+            <Flame className="size-3" aria-hidden /> quer comprar · {relative(lead.hotAt)}
+          </Badge>
+        )}
+        {lead.aiPaused && (
+          <Badge>
+            <CirclePause className="size-3" aria-hidden /> IA pausada
+          </Badge>
+        )}
+        {hot && !lead.hotAt && (
           <Badge tone="amber">
             <Flame className="size-3" aria-hidden /> {hotLeft(lead.hotUntil!)}
           </Badge>

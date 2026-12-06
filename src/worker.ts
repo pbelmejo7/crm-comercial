@@ -3,7 +3,7 @@ import { createDb, type Db } from './db';
 import { EvolutionClient } from './evolution/client';
 import { errMsg, log } from './log';
 import { aiTick, transcribeTick } from './services/ai';
-import { dispatcherTick } from './services/dispatcher';
+import { dispatcherTick, drainDispatcher, recoverOrphanRuns } from './services/dispatcher';
 import { cleanupTick, healthTick } from './services/health';
 import { processPendingEvents } from './services/inbound';
 import { notifyTick } from './services/notify';
@@ -22,7 +22,7 @@ const ctx: Ctx = { db, evo, config, now: () => new Date() };
 const TASKS: Record<JobName, () => Promise<unknown>> = {
   events: () => processPendingEvents(ctx),
   scheduler: () => schedulerTick(ctx),
-  dispatcher: () => dispatcherTick(ctx),
+  dispatcher: () => dispatcherTick(ctx, { background: true }),
   reactivation: () => autoReactivationTick(ctx),
   transcribe: () => transcribeTick(ctx),
   ai: () => aiTick(ctx),
@@ -96,7 +96,8 @@ async function acquireLeadership(sql: Db): Promise<{ release: () => Promise<void
 
 async function main() {
   const leader = await acquireLeadership(db);
-  log.info('worker no ar');
+  const resumed = await recoverOrphanRuns(ctx);
+  log.info('worker no ar', resumed ? { fluxosRetomados: resumed } : {});
   let i = 0;
   for (const job of Object.keys(JOBS) as JobName[]) schedule(job, 500 + i++ * 300);
 
@@ -105,7 +106,9 @@ async function main() {
     stopping = true;
     log.info('encerrando worker', { signal });
     for (const t of timers.values()) clearTimeout(t);
-    const deadline = new Promise((r) => setTimeout(r, 25_000));
+    const until = Date.now() + 25_000;
+    await drainDispatcher(20_000);
+    const deadline = new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())));
     await Promise.race([Promise.allSettled([...running]), deadline]);
     await leader.release();
     await db.end({ timeout: 5 });

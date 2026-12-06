@@ -5,6 +5,7 @@ import { Badge, Button, Card, clsx, Empty, ErrorBox, Field, IconButton, Input, M
 import { api, mediaUrl, type Audio, type FlowStep, type FlowSummary, type RenderedStep } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateTime, relative } from '../lib/format';
+import { FlowMap } from './FlowMap';
 
 function useAudios(expertId: string) {
   return useQuery({ queryKey: ['audios', expertId], queryFn: () => api.get<{ audios: Audio[] }>(`/audios?expert=${expertId}`) });
@@ -217,6 +218,17 @@ function FlowsTab({ expertId }: { expertId: string }) {
   );
 }
 
+function MapTab({ expertId }: { expertId: string }) {
+  const { can } = useApp();
+  const [editing, setEditing] = useState<FlowSummary | null>(null);
+  return (
+    <>
+      <FlowMap expertId={expertId} onOpen={can('admin', 'dono') ? setEditing : undefined} />
+      {editing && <FlowEditor flow={editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
 interface VariableRow {
   key: string;
   value: string;
@@ -406,9 +418,9 @@ export function FlowsPage() {
   useEffect(() => {
     if (expert !== 'all') setLocal(expert);
   }, [expert]);
-  const [tab, setTab] = useState<'flows' | 'vars' | 'audios'>('flows');
+  const [tab, setTab] = useState<'map' | 'flows' | 'vars' | 'audios'>('map');
   return (
-    <div className="mx-auto max-w-5xl p-4 sm:p-6">
+    <div className={clsx('mx-auto p-4 sm:p-6', tab === 'map' ? 'max-w-6xl' : 'max-w-5xl')}>
       <PageHeader
         title="Fluxos"
         description="As mensagens de cada etapa. O texto é o mesmo nos dois números; muda o link e o áudio de cada expert."
@@ -422,6 +434,7 @@ export function FlowsPage() {
           value={tab}
           onChange={setTab}
           options={[
+            { value: 'map', label: 'Mapa das cadências' },
             { value: 'flows', label: 'Fluxos' },
             { value: 'vars', label: 'Variáveis da semana' },
             { value: 'audios', label: 'Áudios' },
@@ -430,6 +443,8 @@ export function FlowsPage() {
       </div>
       {!local ? (
         <Empty title="Nenhum expert cadastrado" />
+      ) : tab === 'map' ? (
+        <MapTab expertId={local} />
       ) : tab === 'flows' ? (
         <FlowsTab expertId={local} />
       ) : tab === 'vars' ? (

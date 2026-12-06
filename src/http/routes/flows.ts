@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { flowCodeForTouch, TRACKS, type TouchKey, type Track } from '../../domain/rules';
 import { AUTO_VARIABLES, placeholdersIn } from '../../domain/template';
 import { getFlow, leadForPreview, renderSteps, saveFlow, setVariables, variableKeys, variablesFor } from '../../services/flows';
 import { getExpert, getLead } from '../../services/leads';
@@ -15,9 +16,48 @@ import { HttpError, byExpert, expertParam, readBody } from '../util';
 const editors = requireRole('admin', 'dono');
 const approvers = requireRole('admin', 'dono', 'comercial');
 
+/** Fluxo de cada toque, com a condição quando depende do perfil ou do grupo do lote. */
+function flowsForTouch(key: TouchKey): { code: string; when: string | null }[] {
+  const nunca = flowCodeForTouch(key, { profile: 'nunca_vendeu', variant: null });
+  const ja = flowCodeForTouch(key, { profile: 'ja_vende', variant: null });
+  if (nunca && ja && nunca !== ja) return [{ code: nunca, when: 'nunca vendeu ou sem perfil' }, { code: ja, when: 'já vende' }];
+  const groups = (['A', 'B', 'C'] as const).map((v) => ({ v, code: flowCodeForTouch(key, { profile: null, variant: v }) }));
+  if (new Set(groups.map((g) => g.code)).size > 1) return groups.filter((g) => g.code).map((g) => ({ code: g.code!, when: `grupo ${g.v}` }));
+  const code = flowCodeForTouch(key, { profile: null, variant: null });
+  return code ? [{ code, when: null }] : [];
+}
+
 export function flowRoutes(ctx: Ctx) {
   const r = new Hono<AppEnv>();
   const db = ctx.db;
+
+  r.get('/flow-map', async (c) => {
+    const s = await loadSettings(db);
+    const tracks = Object.fromEntries(
+      (Object.keys(TRACKS) as Track[]).map((t) => [t, TRACKS[t].map((x) => ({ key: x.key, day: x.day, flows: flowsForTouch(x.key) }))]),
+    );
+    return c.json({
+      tracks,
+      timing: {
+        sendMode: s.sendMode,
+        windowStart: s.windowStart,
+        windowEnd: s.windowEnd,
+        cadenceTime: s.cadenceTime,
+        spreadMinutes: s.spreadMinutes,
+        minGapHours: s.minGapHours,
+        firstFlowDelaySeconds: s.firstFlowDelaySeconds,
+        firstFlowMaxAgeMinutes: s.firstFlowMaxAgeMinutes,
+        hotWindowMinutes: s.hotWindowMinutes,
+        conversaStallHours: s.conversaStallHours,
+        autoReactivation: s.autoReactivation,
+        reactivationAfterDays: s.reactivationAfterDays,
+        aiDebounceSeconds: s.aiDebounceSeconds,
+        hotHandoffMinutes: s.hotHandoffMinutes,
+        teamTakeoverMinutes: s.teamTakeoverMinutes,
+        studentAckMinutes: s.studentAckMinutes,
+      },
+    });
+  });
 
   r.get('/flows', async (c) => {
     const expert = expertParam(c);

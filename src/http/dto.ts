@@ -16,6 +16,9 @@ export interface LeadCard {
   source: string;
   nextTouchAt: Date | null;
   hotUntil: Date | null;
+  hotAt: Date | null;
+  hotReason: string | null;
+  aiPaused: boolean;
   lastMessageAt: Date | null;
   lastMessageDir: string | null;
   lastMessagePreview: string | null;
@@ -43,6 +46,9 @@ export function leadCard(l: LeadRow): LeadCard {
     source: l.source,
     nextTouchAt: l.next_touch_at,
     hotUntil: l.hot_until,
+    hotAt: l.hot_at,
+    hotReason: l.hot_reason,
+    aiPaused: l.ai_paused,
     lastMessageAt: l.last_message_at,
     lastMessageDir: l.last_message_dir,
     lastMessagePreview: l.last_message_preview,

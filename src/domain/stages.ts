@@ -27,6 +27,7 @@ export const STAGES = {
   ganho: { label: 'Ganho', board: 'resultado' },
   aluno: { label: 'Aluno / suporte', board: 'resultado' },
   fora: { label: 'Saiu (opt-out)', board: 'resultado' },
+  pessoal: { label: 'Pessoal (fora do comercial)', board: 'resultado' },
 } as const satisfies Record<string, { label: string; board: Board }>;
 
 export type Stage = keyof typeof STAGES;
@@ -44,7 +45,7 @@ export const TRACK_STAGES: readonly Stage[] = ['d0', 'd1', 'd2', 'd3', 'd5', 'd7
 export const REPLY_TO_CONVERSA: readonly Stage[] = [...TRACK_STAGES, 'encerrado'];
 
 /** Etapas em que nada comercial é enviado, nunca. */
-export const CLOSED_STAGES: readonly Stage[] = ['ganho', 'aluno', 'fora'];
+export const CLOSED_STAGES: readonly Stage[] = ['ganho', 'aluno', 'fora', 'pessoal'];
 
 /** Etapas da fila quente da Cibelly. */
 export const HOT_STAGES: readonly Stage[] = ['novo', 'atendimento'];
