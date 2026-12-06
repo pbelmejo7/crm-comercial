@@ -405,7 +405,7 @@ function ExpertCard({ expert, canEdit }: { expert: ExpertCfg; canEdit: boolean }
             value={aiPrompt}
             disabled={!canEdit}
             onChange={(e) => setAiPrompt(e.target.value)}
-            className="font-mono text-xs leading-relaxed"
+            className="text-sm leading-relaxed"
           />
           <p className="mt-1 text-xs text-subtle-fg">Produto, preço, garantia, lives e como responder cada objeção. Edite à vontade; o link de venda entra sozinho.</p>
         </div>
